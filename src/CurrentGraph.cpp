@@ -11,6 +11,7 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QWheelEvent>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -78,7 +79,8 @@ CurrentGraph::CurrentGraph(QWidget *parent, MeasurementPipeline *pipeline,
   setFocusPolicy(Qt::StrongFocus);
   m_cache.setSize(width());
   m_cache.setParams(settings->graph_log_scale,
-                    settings->graph_pixels_per_second, true);
+                    settings->graph_pixels_per_second, true,
+                    settings->graph_source);
 }
 
 double CurrentGraph::msPerPixel() const {
@@ -136,12 +138,39 @@ double CurrentGraph::findHighBox(double max_current) {
   return ceil(max_current);
 }
 
+QString CurrentGraph::unitSymbol() const {
+  switch (settings->graph_source) {
+  case GraphSource::Voltage:
+    return "V";
+  case GraphSource::Power:
+    return "W";
+  case GraphSource::Current:
+    break;
+  }
+  return "A";
+}
+
+int CurrentGraph::valueDecimals() const {
+  return settings->graph_source == GraphSource::Current ? 3 : 2;
+}
+
+QString CurrentGraph::formatValue(double value) const {
+  return QString::number(value, 'f', valueDecimals()) + unitSymbol();
+}
+
+QString CurrentGraph::visibleRangeText() const {
+  const double low = m_hasVisibleData ? m_visibleMinCurrent : 0.0;
+  const double high = m_hasVisibleData ? m_visibleMaxCurrent : 0.0;
+  return QString::number(low, 'f', valueDecimals()) + "-" + formatValue(high);
+}
+
 void CurrentGraph::setLive() {
   m_isLive = true;
   m_viewAnchorMs = 0;
   m_liveRightEdgeMs = 0;
   m_cache.setParams(settings->graph_log_scale,
-                    settings->graph_pixels_per_second, true);
+                    settings->graph_pixels_per_second, true,
+                    settings->graph_source);
   emit reviewModeChanged(false);
   update();
 }
@@ -156,7 +185,8 @@ void CurrentGraph::panView(int directionMs) {
   }
   m_viewAnchorMs += directionMs;
   // History/review mode is linear per the graph cache spec.
-  m_cache.setParams(false, settings->graph_pixels_per_second, false);
+  m_cache.setParams(false, settings->graph_pixels_per_second, false,
+                    settings->graph_source);
   update();
 }
 
@@ -216,7 +246,7 @@ void CurrentGraph::refresh() {
 void CurrentGraph::invalidateCache() {
   const bool effectiveLogScale = m_isLive && settings->graph_log_scale;
   m_cache.setParams(effectiveLogScale, settings->graph_pixels_per_second,
-                    m_isLive);
+                    m_isLive, settings->graph_source);
 }
 
 void CurrentGraph::resizeEvent(QResizeEvent *event) {
@@ -312,15 +342,39 @@ void CurrentGraph::drawGrid(QPainter &p, double minCurrent,
   p.setBrush(Qt::NoBrush);
   p.setFont(QFont("Arial", 8));
 
-  for (float yy : {10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0,
-                   0.5, 0.25, 0.1, 0.05, 0.0}) {
+  std::vector<double> lines;
+  switch (settings->graph_source) {
+  case GraphSource::Current:
+    lines = {10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0,
+             2.0,  1.0, 0.5, 0.25, 0.1, 0.05, 0.0};
+    break;
+  case GraphSource::Voltage:
+    lines = {5.0, 9.0, 12.0, 15.0, 20.0, 28.0, 36.0, 48.0};
+    break;
+  case GraphSource::Power: {
+    // The smallest step that gives at most five lines.
+    double step = 100.0;
+    for (double candidate : {0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0}) {
+      if (maxCurrent / candidate <= 5.0) {
+        step = candidate;
+        break;
+      }
+    }
+    for (double value = step; value <= maxCurrent; value += step) {
+      lines.push_back(value);
+    }
+    break;
+  }
+  }
+
+  for (const double yy : lines) {
     if (yy >= minCurrent && yy <= maxCurrent) {
       const int y = graphTop + static_cast<int>(
                                   (maxCurrent - yy) / (maxCurrent - minCurrent) *
                                   graphHeight);
       p.drawLine(1, y, width() - 1, y);
       if (yy > 0.01)
-        p.drawText(1, y - 1, QString("%1A").arg(yy, 0, 'f', 2));
+        p.drawText(1, y - 1, QString::number(yy, 'f', 2) + unitSymbol());
     }
   }
 }
@@ -440,7 +494,7 @@ void CurrentGraph::drawGraphLine(QPainter &p, double minCurrent,
     }
 
     const int y = graphTop + static_cast<int>(
-                                (maxCurrent - entry.current) /
+                                (maxCurrent - entry.value) /
                                 (maxCurrent - minCurrent) * graphHeight);
 
     QPointF currentPoint(x, y);
@@ -486,12 +540,12 @@ void CurrentGraph::drawPeaks(QPainter &p, double minCurrent,
     }
 
     const int x = w - 1 - cacheIdx;
-    if (entry.current < peakMin) {
-      peakMin = entry.current;
+    if (entry.value < peakMin) {
+      peakMin = entry.value;
       xMin = x;
     }
-    if (entry.current > peakMax) {
-      peakMax = entry.current;
+    if (entry.value > peakMax) {
+      peakMax = entry.value;
       xMax = x;
     }
   }
@@ -509,32 +563,35 @@ void CurrentGraph::drawPeaks(QPainter &p, double minCurrent,
                           (maxCurrent - minCurrent) * graphHeight);
   };
 
-  QPen peakPen(Qt::cyan, 1, Qt::SolidLine);
-  p.setPen(peakPen);
-  p.setBrush(Qt::cyan);
+  // Dim crosshairs through the newest occurrence of each extreme.
   p.setFont(QFont("Arial", 9, QFont::Bold));
+  const auto drawCrosshair = [&](int x, double current, QColor color,
+                                 bool labelAbove) {
+    const int y = yForCurrent(current);
+    color.setAlpha(110);
+    p.setPen(QPen(color, 1));
+    p.drawLine(0, y, width(), y);
+    p.drawLine(x, graphTop, x, graphTop + graphHeight);
 
-  const int yMax = yForCurrent(peakMax);
-  const int yMin = yForCurrent(peakMin);
-
-  constexpr int triSize = 6;
-  QPointF maxTriangle[] = {
-      QPointF(xMax, yMax - triSize),
-      QPointF(xMax - triSize, yMax - triSize - triSize),
-      QPointF(xMax + triSize, yMax - triSize - triSize),
+    color.setAlpha(200);
+    p.setPen(color);
+    const QString label = formatValue(current);
+    const QFontMetrics metrics = p.fontMetrics();
+    const int labelWidth = metrics.horizontalAdvance(label);
+    // Right of the vertical line, or left of it near the right edge.
+    const int left =
+        x + 4 + labelWidth > width() ? x - 4 - labelWidth : x + 4;
+    // Keep the label inside the plot.
+    const int baseline = std::clamp(
+        labelAbove ? y - 3 : y + metrics.ascent() + 2,
+        graphTop + metrics.ascent(), graphTop + graphHeight);
+    p.drawText(left, baseline, label);
   };
-  p.drawPolygon(maxTriangle, 3);
-  p.drawText(xMax + triSize + 2, yMax - triSize,
-             QString("%1A").arg(peakMax, 0, 'f', 3));
 
-  QPointF minTriangle[] = {
-      QPointF(xMin, yMin + triSize),
-      QPointF(xMin - triSize, yMin + triSize + triSize),
-      QPointF(xMin + triSize, yMin + triSize + triSize),
-  };
-  p.drawPolygon(minTriangle, 3);
-  p.drawText(xMin + triSize + 2, yMin + triSize + triSize,
-             QString("%1A").arg(peakMin, 0, 'f', 3));
+  p.setRenderHint(QPainter::Antialiasing, false); // crisp 1 px lines
+  drawCrosshair(xMax, peakMax, QColor(80, 150, 255), true);
+  drawCrosshair(xMin, peakMin, QColor(180, 100, 255), false);
+  p.setRenderHint(QPainter::Antialiasing, true);
 }
 
 void CurrentGraph::drawReviewBorder(QPainter &p) {
@@ -596,7 +653,8 @@ void CurrentGraph::paintEvent(QPaintEvent *event) {
   m_cache.setSize(w);
   // History/review mode is linear per spec; live mode respects the setting.
   const bool effectiveLogScale = m_isLive && settings->graph_log_scale;
-  m_cache.setParams(effectiveLogScale, pixelsPerSecond, m_isLive);
+  m_cache.setParams(effectiveLogScale, pixelsPerSecond, m_isLive,
+                    settings->graph_source);
 
   const auto frames = pipeline->framesInRange(viewLeftMs, viewRightMs);
   qint64 actualDataLeftMs = viewRightMs;
@@ -631,8 +689,8 @@ void CurrentGraph::paintEvent(QPaintEvent *event) {
       continue;
     }
     haveVisibleData = true;
-    visibleMin = std::min(visibleMin, entries[i].current);
-    visibleMax = std::max(visibleMax, entries[i].current);
+    visibleMin = std::min(visibleMin, entries[i].value);
+    visibleMax = std::max(visibleMax, entries[i].value);
   }
   m_hasVisibleData = haveVisibleData;
   m_visibleMinCurrent = haveVisibleData ? visibleMin : 0.0;
@@ -659,9 +717,10 @@ void CurrentGraph::paintEvent(QPaintEvent *event) {
   drawGrid(p, minCurrent, maxCurrent);
   drawTimeAxis(p, pixelsPerSecond, effectiveLogScale);
 
-  drawGraphLine(p, minCurrent, maxCurrent, pixelsPerSecond,
-                actualMaxAgeSeconds);
+  // Crosshairs go first so the current trace stays on top of them.
   drawPeaks(p, minCurrent, maxCurrent, pixelsPerSecond,
             actualMaxAgeSeconds);
+  drawGraphLine(p, minCurrent, maxCurrent, pixelsPerSecond,
+                actualMaxAgeSeconds);
   drawReviewBorder(p);
 }

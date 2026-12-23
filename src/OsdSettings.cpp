@@ -1,5 +1,7 @@
 #include "OsdSettings.h"
 
+#include <algorithm>
+
 #include "MainWindow.h"
 #include "SettingsDialog.h"
 
@@ -98,6 +100,7 @@ void OsdSettings::saveSettings() {
     setValue("view/is_audio_enabled", this->is_audio_enabled);
     setValue("graph/log_scale", this->graph_log_scale);
     setValue("graph/show_peaks", this->show_graph_peaks);
+    setValue("graph/source", static_cast<int>(this->graph_source));
     setValue("window/height", this->window_height);
     setValue("window/width", this->window_width);
     setValue("window/top", this->window_top);
@@ -144,6 +147,9 @@ void OsdSettings::loadSettings() {
             value("graph/log_scale", this->graph_log_scale).toBool();
     this->show_graph_peaks =
             value("graph/show_peaks", this->show_graph_peaks).toBool();
+    this->graph_source = static_cast<GraphSource>(std::clamp(
+            value("graph/source", static_cast<int>(this->graph_source)).toInt(),
+            0, 2));
     this->window_height = value("window/height", this->window_height).toInt();
     this->window_width = value("window/width", this->window_width).toInt();
     this->window_top = value("window/top", this->window_top).toInt();

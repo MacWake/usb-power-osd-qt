@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GraphSource.h"
 #include "MeasurementPipeline.h"
 
 #include <QtGlobal>
@@ -23,7 +24,7 @@
 class GraphCache {
 public:
   struct Entry {
-    double current = 0.0;
+    double value = 0.0;    // in the unit of the graph source
     double voltage = -1.0; // < 0 means invalid / no draw
   };
 
@@ -32,7 +33,8 @@ public:
   void setSize(int width);
   [[nodiscard]] int size() const { return m_width; }
 
-  void setParams(bool logScale, double pixelsPerSecond, bool isLive);
+  void setParams(bool logScale, double pixelsPerSecond, bool isLive,
+                 GraphSource source = GraphSource::Current);
 
   /**
    * @brief Rebuild the entire cache from a frame list.
@@ -57,6 +59,7 @@ public:
 
 private:
   [[nodiscard]] double unitMs() const;
+  [[nodiscard]] double valueOf(const DisplayFrame &frame) const;
   [[nodiscard]] int pixelIndexLinear(qint64 timestampMs,
                                       qint64 viewRightMs) const;
 
@@ -74,6 +77,7 @@ private:
   bool m_logScale = false;
   double m_pixelsPerSecond = 30.0;
   bool m_isLive = true;
+  GraphSource m_source = GraphSource::Current;
 
   std::vector<Entry> m_entries;
   qint64 m_viewRightMs = 0;

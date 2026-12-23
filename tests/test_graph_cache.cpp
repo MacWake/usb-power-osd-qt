@@ -41,7 +41,7 @@ void TestGraphCache::newestFirstOrder() {
   cache.rebuild(frames, viewRight);
 
   QVERIFY(entryIsValid(cache.entries()[0]));
-  QCOMPARE(cache.entries()[0].current, 1.5);
+  QCOMPARE(cache.entries()[0].value, 1.5);
   QCOMPARE(cache.entries()[0].voltage, 5.0);
 
   // Entries one pixel to the left should be invalid with no data.
@@ -60,7 +60,7 @@ void TestGraphCache::resizePreservesNewestData() {
   cache.setSize(120);
   QCOMPARE(cache.size(), 120);
   QVERIFY(entryIsValid(cache.entries()[0]));
-  QCOMPARE(cache.entries()[0].current, 2.5);
+  QCOMPARE(cache.entries()[0].value, 2.5);
 }
 
 void TestGraphCache::resizeAddsNullSlotsOnGrowth() {
@@ -95,7 +95,7 @@ void TestGraphCache::historyRebuildIsLinear() {
   // Each of the 30 newest pixels should have one frame.
   for (int i = 0; i < 30; ++i) {
     QVERIFY(entryIsValid(cache.entries()[i]));
-    QCOMPARE(cache.entries()[i].current, 1.0);
+    QCOMPARE(cache.entries()[i].value, 1.0);
   }
   // Older pixels are null.
   for (int i = 30; i < 60; ++i) {
@@ -126,13 +126,13 @@ void TestGraphCache::liveLinearAppendsNewestAtIndexZero() {
   cache.updateLive({makeFrame(right1 - 10, 1.0, 5.0)}, right1);
 
   QVERIFY(entryIsValid(cache.entries()[0]));
-  QCOMPARE(cache.entries()[0].current, 1.0);
+  QCOMPARE(cache.entries()[0].value, 1.0);
 
   const qint64 right2 = right1 + static_cast<qint64>(std::ceil(unit));
   cache.updateLive({makeFrame(right2 - 10, 2.0, 5.0)}, right2);
 
   QVERIFY(entryIsValid(cache.entries()[0]));
-  QCOMPARE(cache.entries()[0].current, 2.0);
+  QCOMPARE(cache.entries()[0].value, 2.0);
 }
 
 void TestGraphCache::liveLinearShiftsOlderEntriesRight() {
@@ -149,7 +149,7 @@ void TestGraphCache::liveLinearShiftsOlderEntriesRight() {
 
   // The old rightmost entry should now be one pixel to the left.
   QVERIFY(entryIsValid(cache.entries()[1]));
-  QCOMPARE(cache.entries()[1].current, 1.0);
+  QCOMPARE(cache.entries()[1].value, 1.0);
 }
 
 void TestGraphCache::liveLinearScrollsByWholePixels() {
@@ -166,9 +166,9 @@ void TestGraphCache::liveLinearScrollsByWholePixels() {
   cache.updateLive({makeFrame(right2 - 10, 2.0, 5.0)}, right2);
 
   QVERIFY(entryIsValid(cache.entries()[0]));
-  QCOMPARE(cache.entries()[0].current, 2.0);
+  QCOMPARE(cache.entries()[0].value, 2.0);
   QVERIFY(entryIsValid(cache.entries()[1]));
-  QCOMPARE(cache.entries()[1].current, 1.0);
+  QCOMPARE(cache.entries()[1].value, 1.0);
 
   // No other entries should be valid.
   int validCount = 0;
@@ -210,7 +210,7 @@ void TestGraphCache::liveLinearKeepsMaxCurrentPerPixel() {
       right);
 
   QVERIFY(entryIsValid(cache.entries()[0]));
-  QCOMPARE(cache.entries()[0].current, 2.0);
+  QCOMPARE(cache.entries()[0].value, 2.0);
 }
 
 void TestGraphCache::statsComputedFromEntries() {
@@ -283,7 +283,7 @@ void TestGraphCache::logBinsFramesByAge() {
   // corresponds to its actual age, not in every left-side pixel.
   bool foundHighInLower = false;
   for (int i = 20; i < 60; ++i) {
-    if (entryIsValid(cache.entries()[i]) && cache.entries()[i].current == 7.0) {
+    if (entryIsValid(cache.entries()[i]) && cache.entries()[i].value == 7.0) {
       foundHighInLower = true;
       break;
     }
@@ -319,7 +319,7 @@ void TestGraphCache::logLiveUpdateIsStableForSubPixelAdvance() {
   std::vector<double> lowerBefore;
   for (int i = 20; i < 60; ++i) {
     lowerBefore.push_back(entryIsValid(cache.entries()[i])
-                              ? cache.entries()[i].current
+                              ? cache.entries()[i].value
                               : -1.0);
   }
 
@@ -331,7 +331,7 @@ void TestGraphCache::logLiveUpdateIsStableForSubPixelAdvance() {
   int unchanged = 0;
   for (int i = 20; i < 60; ++i) {
     const double after = entryIsValid(cache.entries()[i])
-                             ? cache.entries()[i].current
+                             ? cache.entries()[i].value
                              : -1.0;
     if (after == lowerBefore[i - 20]) ++unchanged;
   }
@@ -372,18 +372,18 @@ void TestGraphCache::liveLinearPreservesNewestPixelUntilScroll() {
   cache.updateLive({makeFrame(right - 10, 1.0, 5.0)}, right);
 
   // The rightmost pixel is now 1.0 A.
-  QCOMPARE(cache.entries()[0].current, 1.0);
+  QCOMPARE(cache.entries()[0].value, 1.0);
 
   // A sub-pixel advance with a different current must NOT overwrite index 0,
   // because the view has not actually scrolled to a new pixel column yet.
   const qint64 right2 = right + static_cast<qint64>(unit / 3);
   cache.updateLive({makeFrame(right2 - 10, 9.0, 5.0)}, right2);
-  QCOMPARE(cache.entries()[0].current, 1.0);
+  QCOMPARE(cache.entries()[0].value, 1.0);
 
   // Once the view advances by more than a full pixel, the newest column is
   // updated and the previous value shifts one pixel to the left.
   const qint64 right3 = right + static_cast<qint64>(2 * unit);
   cache.updateLive({makeFrame(right3 - 10, 2.0, 5.0)}, right3);
-  QCOMPARE(cache.entries()[0].current, 2.0);
-  QCOMPARE(cache.entries()[1].current, 1.0);
+  QCOMPARE(cache.entries()[0].value, 2.0);
+  QCOMPARE(cache.entries()[1].value, 1.0);
 }

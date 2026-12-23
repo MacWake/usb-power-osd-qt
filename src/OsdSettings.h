@@ -5,6 +5,7 @@
 #ifndef SETTINGS_H
 #define SETTINGS_H
 
+#include "GraphSource.h"
 #include "PowerDelivery.h"
 
 #include <QSettings>
@@ -20,6 +21,7 @@ public:
     bool is_audio_enabled = false;
     bool graph_log_scale = false;
     bool show_graph_peaks = false;
+    GraphSource graph_source = GraphSource::Current;
     int window_top;
     int window_left;
     int window_height;

@@ -65,6 +65,9 @@ switch devices.
 | `D` | Set base current (zero offset to current reading) |
 | `X` | Reset base current offset                         |
 | `A` | Toggle audio output                               |
+| `C` | Graph current                                     |
+| `V` | Graph voltage                                     |
+| `W` | Graph power                                       |
 
 ### Mouse Interactions
 

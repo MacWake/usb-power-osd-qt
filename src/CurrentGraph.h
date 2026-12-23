@@ -48,6 +48,8 @@ public:
   [[nodiscard]] double visibleMinCurrent() const { return m_visibleMinCurrent; }
   [[nodiscard]] double visibleMaxCurrent() const { return m_visibleMaxCurrent; }
   [[nodiscard]] bool hasVisibleData() const { return m_hasVisibleData; }
+  // Visible min-max in the unit of the graph source, e.g. "0.100-1.500A".
+  [[nodiscard]] QString visibleRangeText() const;
 
   /**
    * @brief Stable mapping from frames to per-pixel columns.
@@ -77,6 +79,10 @@ protected:
 private:
   double findLowBox(double min_current);
   double findHighBox(double max_current);
+
+  [[nodiscard]] QString formatValue(double value) const;
+  [[nodiscard]] QString unitSymbol() const;
+  [[nodiscard]] int valueDecimals() const;
 
   [[nodiscard]] double msPerPixel() const;
   [[nodiscard]] qint64 snapRightEdge(qint64 newestTime) const;

@@ -21,20 +21,34 @@ void GraphCache::setSize(int width) {
   m_width = width;
 }
 
-void GraphCache::setParams(bool logScale, double pixelsPerSecond, bool isLive) {
+void GraphCache::setParams(bool logScale, double pixelsPerSecond, bool isLive,
+                           GraphSource source) {
   const bool changed =
       m_logScale != logScale ||
       std::abs(m_pixelsPerSecond - pixelsPerSecond) > 0.0001 ||
-      m_isLive != isLive;
+      m_isLive != isLive || m_source != source;
 
   m_logScale = logScale;
   m_pixelsPerSecond = pixelsPerSecond;
   m_isLive = isLive;
+  m_source = source;
 
   if (changed) {
     // Invalidate cache so the next call rebuilds.
     m_viewRightMs = 0;
   }
+}
+
+double GraphCache::valueOf(const DisplayFrame &frame) const {
+  switch (m_source) {
+  case GraphSource::Voltage:
+    return frame.voltage;
+  case GraphSource::Power:
+    return frame.power;
+  case GraphSource::Current:
+    break;
+  }
+  return frame.current;
 }
 
 double GraphCache::unitMs() const {
@@ -115,8 +129,8 @@ void GraphCache::fillLinear(const std::vector<DisplayFrame> &frames,
     }
 
     Entry &entry = m_entries[idx];
-    if (entry.voltage < 0.0 || frame.current > entry.current) {
-      entry.current = frame.current;
+    if (entry.voltage < 0.0 || valueOf(frame) > entry.value) {
+      entry.value = valueOf(frame);
       entry.voltage = frame.voltage;
     }
   }
@@ -152,12 +166,12 @@ void GraphCache::fillLog(const std::vector<DisplayFrame> &frames,
     }
 
     bool found = false;
-    double maxCurrent = 0.0;
+    double maxValue = 0.0;
     double voltage = 0.0;
     for (const auto &frame : frames) {
       if (frame.timestampMs <= tRight && frame.timestampMs > tLeft) {
-        if (!found || frame.current > maxCurrent) {
-          maxCurrent = frame.current;
+        if (!found || valueOf(frame) > maxValue) {
+          maxValue = valueOf(frame);
           voltage = frame.voltage;
           found = true;
         }
@@ -165,7 +179,7 @@ void GraphCache::fillLog(const std::vector<DisplayFrame> &frames,
     }
 
     if (found) {
-      m_entries[i].current = maxCurrent;
+      m_entries[i].value = maxValue;
       m_entries[i].voltage = voltage;
     }
   }
@@ -249,8 +263,8 @@ void GraphCache::updateStats() {
   for (const auto &entry : m_entries) {
     if (entry.voltage >= 0.0) {
       hasData = true;
-      minCurrent = std::min(minCurrent, entry.current);
-      maxCurrent = std::max(maxCurrent, entry.current);
+      minCurrent = std::min(minCurrent, entry.value);
+      maxCurrent = std::max(maxCurrent, entry.value);
     }
   }
 

@@ -66,6 +66,9 @@ The last used device is remembered and reconnected automatically on the next lau
 | `D` | Set base current to current reading |
 | `X` | Reset base current offset |
 | `A` | Toggle audio output |
+| `C` | Graph current |
+| `V` | Graph voltage |
+| `W` | Graph power |
 | `P` | Toggle graph peak annotations |
 | ← / → | Scroll through measurement history |
 | `Home` | Jump to the most recent measurement |

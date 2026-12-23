@@ -194,7 +194,7 @@ void TestSerialToGraph::rampThroughPipelineAndLinearCache() {
 
   // The newest pixel should have the latest (highest) values.
   QVERIFY(entryIsValid(cache.entries()[0]));
-  QVERIFY(cache.entries()[0].current >= 3.8);
+  QVERIFY(cache.entries()[0].value >= 3.8);
   QVERIFY(cache.entries()[0].voltage >= 19.5);
 
   // The oldest populated pixel should be near the start of the ramp.
@@ -206,7 +206,7 @@ void TestSerialToGraph::rampThroughPipelineAndLinearCache() {
   }
   QVERIFY(lastValid > 0);
   QVERIFY(lastValid < graphWidth);
-  QVERIFY(cache.entries()[lastValid].current <= 1.0);
+  QVERIFY(cache.entries()[lastValid].value <= 1.0);
   QVERIFY(cache.entries()[lastValid].voltage <= 8.0);
 
   // Stats should span the whole ramp.
@@ -254,7 +254,7 @@ void TestSerialToGraph::rampThroughPipelineAndLogCache() {
 
   // Newest high-resolution pixels contain the latest data.
   QVERIFY(entryIsValid(cache.entries()[0]));
-  QVERIFY(cache.entries()[0].current >= 3.8);
+  QVERIFY(cache.entries()[0].value >= 3.8);
 
   // No phantom data should appear at the far left beyond the actual ramp age.
   int invalidFarLeft = 0;

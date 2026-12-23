@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QTimer>
+#include <QActionGroup>
 #include <QPixmap>
 #include <QPainter>
 #include <QUrl>
@@ -284,6 +285,27 @@ void MainWindow::setupUI() {
     peaksAction->setShortcut(QKeySequence("p"));
     connect(peaksAction, &QAction::toggled, this, &MainWindow::toggleGraphPeaks);
 
+    // Graph source
+    viewMenu->addSeparator();
+    auto *sourceGroup = new QActionGroup(this);
+    const auto addSource = [&](const QString &title, GraphSource source,
+                               const QList<QKeySequence> &shortcuts) {
+        QAction *action = viewMenu->addAction(title);
+        action->setCheckable(true);
+        action->setChecked(settings->graph_source == source);
+        action->setShortcuts(shortcuts);
+        sourceGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, source] {
+            settings->graph_source = source;
+            settings->saveSettings();
+            m_currentGraph->refresh();
+        });
+    };
+    addSource(tr("Graph Current"), GraphSource::Current,
+              {QKeySequence("c")});
+    addSource(tr("Graph Voltage"), GraphSource::Voltage, {QKeySequence("v")});
+    addSource(tr("Graph Power"), GraphSource::Power, {QKeySequence("w")});
+
     auto *helpMenu = menuBar()->addMenu(tr("&Help"));
     QAction *manualAction = helpMenu->addAction(tr("&User Manual"));
     manualAction->setShortcut(QKeySequence("F1"));
@@ -447,8 +469,6 @@ void MainWindow::updateLabels() {
     double maxVoltage;
     double maxCurrent;
     double maxPower;
-    double totalMinCurrent;
-    double totalMaxCurrent;
 
     lblPause->setVisible(m_pipeline->isPaused());
 
@@ -461,23 +481,13 @@ void MainWindow::updateLabels() {
 
     DisplayFrame lastFrame = m_pipeline->latestFrame();
 
-    if (m_currentGraph->hasVisibleData()) {
-        totalMinCurrent = m_currentGraph->visibleMinCurrent();
-        totalMaxCurrent = m_currentGraph->visibleMaxCurrent();
-    } else {
-        totalMinCurrent = 0.0;
-        totalMaxCurrent = 0.0;
-    }
-
     lblVoltage->setText(QString("%1V").arg(maxVoltage, 0, 'f', 2));
     lblCurrent->setText(QString("%1A").arg(maxCurrent, 0, 'f', 4));
     // Fixed-width format: up to 3 integer digits + 2 decimals (e.g. " 100.00W")
     // so the label width stays constant around the 100 W transition.
     lblPower->setText(QString("%1W").arg(maxPower, 6, 'f', 2, ' '));
     lblEnergy->setText(QString("%1Wh").arg(lastFrame.energyWh, 0, 'f', 3));
-    lblMinMaxCurrent->setText(QString("%1-%2A")
-        .arg(totalMinCurrent, 0, 'f', 3)
-        .arg(totalMaxCurrent, 0, 'f', 3));
+    lblMinMaxCurrent->setText(m_currentGraph->visibleRangeText());
 
     // Audio is driven by the time-normalized 30 Hz frame path.
     if (settings->is_audio_enabled && m_audioGenerator) {
@@ -504,19 +514,11 @@ void MainWindow::updateUINoData() {
     if (m_audioGenerator) {
         m_audioGenerator->setAmplitude(0.0);
     }
-    double totalMinCurrent = 0.0;
-    double totalMaxCurrent = 0.0;
-    if (m_currentGraph->hasVisibleData()) {
-        totalMinCurrent = m_currentGraph->visibleMinCurrent();
-        totalMaxCurrent = m_currentGraph->visibleMaxCurrent();
-    }
     lblVoltage->setText(QString("---"));
     lblCurrent->setText(QString("---"));
     lblPower->setText(QString("---"));
     lblEnergy->setText(QString("---"));
-    lblMinMaxCurrent->setText(QString("%1-%2A")
-        .arg(totalMinCurrent, 0, 'f', 3)
-        .arg(totalMaxCurrent, 0, 'f', 3));
+    lblMinMaxCurrent->setText(m_currentGraph->visibleRangeText());
 }
 
 void MainWindow::setBackgroundColor(const QColor &color) {

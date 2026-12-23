@@ -75,6 +75,7 @@ set(TEST_LIB_SOURCES
         src/MeasurementPipeline.h
         src/OsdSettings.cpp
         src/OsdSettings.h
+        src/GraphSource.h
         src/PLDAdapter.cpp
         src/PLDAdapter.h
         src/PowerDelivery.cpp
@@ -159,6 +160,7 @@ set(HEADERS
         src/MeasurementHistory.h
         src/MeasurementPipeline.h
         src/OsdSettings.h
+        src/GraphSource.h
         src/PowerData.h
         src/PowerDelivery.h
         src/PowerMonitor.h
