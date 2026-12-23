@@ -73,18 +73,16 @@ void MeasurementPipeline::pushSample(const PowerData &sample) {
   // learned from the first valid sample. This preserves relative timing and
   // allows the display to reflect packet delays, while keeping serial and BLE
   // samples on the same time base.
-  qint64 effectiveSampleTs = sampleTs;
-  if (isValid) {
-    if (!m_timestampEpochSet) {
-      m_timestampEpochOffsetMs = wallNow - sampleTs;
-      m_timestampEpochSet = true;
-    }
-    effectiveSampleTs = sampleTs + m_timestampEpochOffsetMs;
-  } else if (!m_timestampEpochSet) {
-    // No epoch yet; fall back to wall-clock so invalid samples don't land far
-    // in the past/future before the first real measurement.
-    effectiveSampleTs = wallNow;
+  // Every sample must end up on that time base, including invalid ones: a raw
+  // device timestamp (time since boot) next to wall-clock buckets would leave a
+  // gap of decades for flushBucketsUpTo() to fill.
+  if (isValid && !m_timestampEpochSet) {
+    m_timestampEpochOffsetMs = wallNow - sampleTs;
+    m_timestampEpochSet = true;
   }
+  // Without an epoch yet, fall back to wall-clock.
+  const qint64 effectiveSampleTs =
+      m_timestampEpochSet ? sampleTs + m_timestampEpochOffsetMs : wallNow;
 
   // Compensate the stream time for the wall-clock pause duration so the graph
   // does not show a gap when data resumes after a pause/disconnect.
@@ -351,18 +349,22 @@ void MeasurementPipeline::flushBucketsUpTo(qint64 bucketTimestampMs) {
     return;
   }
 
-  // Ensure there is a bucket entry for every timestamp between the oldest
-  // bucket and the given one. Empty entries will be forward-filled later.
-  const qint64 oldest = m_frameBuckets.begin()->first;
   const qint64 interval = frameIntervalMs();
   if (interval <= 0) {
     return;
   }
-  for (qint64 ts = oldest + interval; ts <= bucketTimestampMs; ts += interval) {
-    if (!m_frameBuckets.count(ts)) {
-      m_frameBuckets[ts] = DisplayFrame{};
-      m_frameBuckets[ts].timestampMs = ts;
-    }
+
+  // Fill the gap before the given bucket; empty entries are forward-filled
+  // later. Walking backwards stops at the first existing bucket, so the cost
+  // depends on the gap, not on the history length. Never fill further back than
+  // the history we keep, in case a device timestamp jumps.
+  const qint64 oldest = std::max(
+      m_frameBuckets.begin()->first,
+      bucketTimestampMs -
+          static_cast<qint64>(m_maxHistorySeconds.load() * 1000.0));
+  for (qint64 ts = bucketTimestampMs - interval;
+       ts > oldest && !m_frameBuckets.count(ts); ts -= interval) {
+    m_frameBuckets[ts].timestampMs = ts;
   }
 }
 

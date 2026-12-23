@@ -120,6 +120,26 @@ void TestMeasurementPipeline::deviceTimestampMappedToWallClock() {
   QVERIFY(frame.timestampMs <= wallAfter + interval);
 }
 
+void TestMeasurementPipeline::lowCurrentSampleStaysOnWallClockTimeBase() {
+  MeasurementPipeline pipeline;
+  pipeline.setMinCurrentThreshold(0.1f);
+
+  PowerData sample;
+  sample.voltage = 5.0;
+  sample.current = 1.0;
+  sample.timestamp = 1000; // device-relative, time since boot
+  pipeline.pushSample(sample);
+
+  // Below the threshold, but too soon after the valid sample to pause.
+  sample.current = 0.0;
+  sample.timestamp = 1100;
+  pipeline.pushSample(sample);
+
+  const auto frames = pipeline.framesForDuration(3600.0);
+  QVERIFY(!frames.empty());
+  QVERIFY(frames.back().timestampMs - frames.front().timestampMs < 1000);
+}
+
 void TestMeasurementPipeline::forwardFillsEmptyBuckets() {
   MeasurementPipeline pipeline;
   pipeline.setFrameRate(10); // 100 ms buckets for easier verification

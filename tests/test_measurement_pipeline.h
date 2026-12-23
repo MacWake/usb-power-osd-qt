@@ -12,6 +12,7 @@ private slots:
   void pauseDetectionWhenCurrentStaysLow();
   void deviceTimestampMappedToWallClock();
   void forwardFillsEmptyBuckets();
+  void lowCurrentSampleStaysOnWallClockTimeBase();
 };
 
 #endif // TEST_MEASUREMENT_PIPELINE_H
