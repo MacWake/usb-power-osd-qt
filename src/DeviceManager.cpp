@@ -108,7 +108,10 @@ void DeviceManager::onSourceConnected(const QString &deviceName) {
   }
 
   if (m_settings) {
-    m_settings->last_device = deviceName;
+    // tryConnect() recognizes Bluetooth by "ble"; a device name would be opened
+    // as a serial port and reconnecting would fail forever.
+    m_settings->last_device =
+        source == m_bluetoothManager ? QStringLiteral("ble") : deviceName;
     m_settings->saveSettings();
   }
 
