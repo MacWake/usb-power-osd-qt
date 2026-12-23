@@ -462,13 +462,13 @@ jobs:
       - name: Create zip archive (Windows)
         if: matrix.name == 'Windows'
         run: |
-          # Create deployment directory
-          mkdir -p deploy\windows
-          copy "build\Release\USB-Power-OSD.exe" "deploy\windows"
-          windeployqt --release --no-translations --dir "deploy\windows" "deploy\windows\USB-Power-OSD.exe"
-
-          # Also deploy directly to the build directory for CPack
+          # Add the Qt libraries and plugins next to the executable
           windeployqt --release --no-translations --dir "build\Release" "build\Release\USB-Power-OSD.exe"
+
+          # Lay out the zip contents with the same install rules as the MSI,
+          # which also brings the MSVC runtime and the user manual
+          cmake --install build --config Release --prefix deploy\windows
+          if (-not (Test-Path "deploy\windows\vcruntime140.dll")) { throw "MSVC runtime missing from the zip contents" }
 
           # Create a zip archive
           cd deploy
