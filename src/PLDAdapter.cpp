@@ -96,6 +96,12 @@ bool PLDAdapter::detect(QSerialPort *port) {
   QThread::msleep(100);
   port->clear();
 
+  // The first line after clear() is usually cut off, and a PLD28 frame missing
+  // one character looks like a PLD20 frame. Throw it away.
+  if (waitForLineAvailable(port, 3000)) {
+    static_cast<void>(readLineTrimmed(port));
+  }
+
   QElapsedTimer timer;
   timer.start();
   int linesRead = 0;
