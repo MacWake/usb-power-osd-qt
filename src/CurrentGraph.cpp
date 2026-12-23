@@ -50,6 +50,24 @@ double steppedAgeForPixel(int idx, int w, double pixelsPerSecond) {
   return age;
 }
 
+// Space reserved below the plot for the time labels.
+constexpr int TimeAxisHeight = 12;
+
+// Formats an age as "-5s", "-1:30" or "-1:00:00".
+QString formatAge(int seconds) {
+  if (seconds < 60) {
+    return QString("-%1s").arg(seconds);
+  }
+  const QChar zero('0');
+  if (seconds < 3600) {
+    return QString("-%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, zero);
+  }
+  return QString("-%1:%2:%3")
+      .arg(seconds / 3600)
+      .arg(seconds / 60 % 60, 2, 10, zero)
+      .arg(seconds % 60, 2, 10, zero);
+}
+
 } // namespace
 
 CurrentGraph::CurrentGraph(QWidget *parent, MeasurementPipeline *pipeline,
@@ -285,7 +303,7 @@ void CurrentGraph::buildPixelMaps(
 
 void CurrentGraph::drawGrid(QPainter &p, double minCurrent,
                             double maxCurrent) {
-  const int graphHeight = height() - 10;
+  const int graphHeight = height() - 10 - TimeAxisHeight;
   const int graphTop = 5;
 
   QPen pen(Qt::darkGray, 1);
@@ -307,10 +325,62 @@ void CurrentGraph::drawGrid(QPainter &p, double minCurrent,
   }
 }
 
+void CurrentGraph::drawTimeAxis(QPainter &p, double pps, bool logScale) {
+  constexpr int minTickSpacing = 60;
+  constexpr int minLabelGap = 8;
+  const int w = width();
+  const double unit =
+      static_cast<double>(
+          MeasurementPipeline::pixelsPerSecondToIntervalMs(pps)) /
+      1000.0;
+  const auto ageAt = [&](int idx) {
+    return logScale ? steppedAgeForPixel(idx, w, pps) : idx * unit;
+  };
+
+  p.setFont(QFont("Arial", 8));
+  const QFontMetrics metrics = p.fontMetrics();
+  const int baseline = height() - 3;
+
+  // 0 sits at the absolute right edge.
+  int lastLabelLeft = w - 1 - metrics.horizontalAdvance("0");
+  p.setPen(Qt::lightGray);
+  p.drawText(lastLabelLeft, baseline, "0");
+
+  // Walk from the newest column to the oldest. The tick step follows the local
+  // time resolution, which changes along the stepped log scale.
+  for (int idx = 1; idx < w; ++idx) {
+    const double age = ageAt(idx);
+    const double secondsPerPixel = ageAt(idx + 1) - age;
+    int step = 3600;
+    for (int candidate : {1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800}) {
+      if (candidate >= minTickSpacing * secondsPerPixel) {
+        step = candidate;
+        break;
+      }
+    }
+
+    const int tick = static_cast<int>(std::floor(age / step + 1e-9)) * step;
+    if (tick <= 0 || ageAt(idx - 1) + 1e-9 >= tick) {
+      continue; // no tick falls on this column
+    }
+
+    const int x = w - 1 - idx;
+    const QString label = formatAge(tick);
+    const int labelWidth = metrics.horizontalAdvance(label);
+    const int left = x - labelWidth / 2;
+    if (left < 0 || left + labelWidth + minLabelGap > lastLabelLeft) {
+      continue;
+    }
+    lastLabelLeft = left;
+
+    p.drawText(left, baseline, label);
+  }
+}
+
 void CurrentGraph::drawGraphLine(QPainter &p, double minCurrent,
                                  double maxCurrent, double pps,
                                  double actualMaxAgeSeconds) {
-  const int graphHeight = height() - 10;
+  const int graphHeight = height() - 10 - TimeAxisHeight;
   const int graphTop = 5;
   const int w = m_cache.size();
   const auto &entries = m_cache.entries();
@@ -431,7 +501,7 @@ void CurrentGraph::drawPeaks(QPainter &p, double minCurrent,
     return;
   }
 
-  const int graphHeight = height() - 10;
+  const int graphHeight = height() - 10 - TimeAxisHeight;
   const int graphTop = 5;
   const auto yForCurrent = [&](double current) {
     return graphTop + static_cast<int>(
@@ -587,16 +657,11 @@ void CurrentGraph::paintEvent(QPaintEvent *event) {
   }
 
   drawGrid(p, minCurrent, maxCurrent);
+  drawTimeAxis(p, pixelsPerSecond, effectiveLogScale);
 
   drawGraphLine(p, minCurrent, maxCurrent, pixelsPerSecond,
                 actualMaxAgeSeconds);
   drawPeaks(p, minCurrent, maxCurrent, pixelsPerSecond,
             actualMaxAgeSeconds);
   drawReviewBorder(p);
-
-  if (pipeline && pipeline->isPaused()) {
-    p.setPen(Qt::white);
-    p.setFont(QFont("Arial", 14, QFont::Bold));
-    p.drawText(rect(), Qt::AlignCenter, "PAUSED");
-  }
 }

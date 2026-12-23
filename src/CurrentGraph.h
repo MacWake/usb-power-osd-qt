@@ -82,6 +82,7 @@ private:
   [[nodiscard]] qint64 snapRightEdge(qint64 newestTime) const;
 
   void drawGrid(QPainter &p, double minCurrent, double maxCurrent);
+  void drawTimeAxis(QPainter &p, double pps, bool logScale);
   void drawGraphLine(QPainter &p, double minCurrent, double maxCurrent,
                      double pps, double actualMaxAgeSeconds);
   void drawPeaks(QPainter &p, double minCurrent, double maxCurrent,

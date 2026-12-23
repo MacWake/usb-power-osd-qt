@@ -114,6 +114,7 @@ private:
     QLabel *lblPower;
     QLabel *lblEnergy;
     QLabel *lblMinMaxCurrent;
+    QLabel *lblPause; // shown while history collection is paused
     QFont fntPrimary;
     QFont fntSecondary;
 

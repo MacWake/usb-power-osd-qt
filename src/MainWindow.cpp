@@ -10,6 +10,8 @@
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QTimer>
+#include <QPixmap>
+#include <QPainter>
 #include <QUrl>
 #include <QWidget>
 #include <QDebug>
@@ -185,6 +187,7 @@ void MainWindow::setupUI() {
     this->lblPower = new QLabel("");
     this->lblEnergy = new QLabel("");
     this->lblMinMaxCurrent = new QLabel("");
+    this->lblPause = new QLabel("");
     this->fntPrimary = QFont(this->settings->primary_font_name,
                              this->settings->primary_font_size);
     this->fntSecondary = QFont(this->settings->secondary_font_name,
@@ -228,6 +231,9 @@ void MainWindow::setupUI() {
     lblEnergy->setVisible(this->settings->is_energy_displayed);
     lblMinMaxCurrent->setParent(centralWidget);
     m_currentGraph->setParent(centralWidget);
+    // Parented after the value labels so it stacks above them.
+    lblPause->setParent(centralWidget);
+    lblPause->hide();
 
     auto toggleEnergyAction = new QAction("Toggle Energy", this);
     toggleEnergyAction->setShortcut(QKeySequence("e"));
@@ -315,6 +321,25 @@ void MainWindow::positionWidgets() {
     lblCurrent->resize(windowWidth - margin * 2,
                        lblCurrent->fontMetrics().height() + 10);
 
+    // Pause icon, centered between voltage and current
+    const int iconSize = lblVoltage->fontMetrics().ascent() * 2 / 3;
+    const qreal dpr = devicePixelRatioF();
+    QPixmap pauseIcon(QSize(iconSize, iconSize) * dpr);
+    pauseIcon.setDevicePixelRatio(dpr);
+    pauseIcon.fill(Qt::transparent);
+    {
+        QPainter painter(&pauseIcon);
+        const qreal barWidth = iconSize * 0.3;
+        painter.fillRect(QRectF(iconSize * 0.1, 0, barWidth, iconSize),
+                         settings->color_text);
+        painter.fillRect(QRectF(iconSize * 0.6, 0, barWidth, iconSize),
+                         settings->color_text);
+    }
+    lblPause->setPixmap(pauseIcon);
+    lblPause->resize(iconSize, iconSize);
+    lblPause->move((windowWidth - iconSize) / 2,
+                   topY + (lblVoltage->height() - iconSize) / 2);
+
     // Second row - power, energy, min/max current
     const int secondRowY =
             topY + lblVoltage->height() + labelSpacing + lineSpacing;
@@ -400,6 +425,7 @@ void MainWindow::onDeviceConnected(const QString &deviceName) {
 void MainWindow::onDeviceDisconnected() {
     showStatusMessage("Device disconnected");
     m_updateTimer->stop();
+    lblPause->hide();
     updateUINoData();
 }
 
@@ -423,6 +449,8 @@ void MainWindow::updateLabels() {
     double maxPower;
     double totalMinCurrent;
     double totalMaxCurrent;
+
+    lblPause->setVisible(m_pipeline->isPaused());
 
     const int labelWindow = std::clamp(settings->label_sample_window, 1, 10);
 
@@ -561,6 +589,7 @@ void MainWindow::onColorChanged() {
     this->lblMinMaxCurrent->setStyleSheet(
         "QLabel { color: " + settings->color_text.name() + "; }");
     this->setBackgroundColor(settings->color_bg);
+    positionWidgets(); // redraws the pause icon in the new text color
 }
 
 PowerData MainWindow::normalize(const PowerData &data) {
