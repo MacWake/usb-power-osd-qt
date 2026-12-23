@@ -324,8 +324,10 @@ void CurrentGraph::drawGraphLine(QPainter &p, double minCurrent,
   for (int x = 0; x < w; ++x) {
     const int cacheIdx = w - 1 - x;
     const auto &entry = entries[cacheIdx];
+    // Columns without a reading are skipped, so the line runs straight from
+    // the previous reading. Above the pipeline's frame rate most columns are
+    // empty.
     if (entry.voltage < 0.0) {
-      hasLastPoint = false;
       continue;
     }
 
@@ -336,7 +338,6 @@ void CurrentGraph::drawGraphLine(QPainter &p, double minCurrent,
         logScale ? steppedAgeForPixel(cacheIdx, w, pps)
                  : static_cast<double>(cacheIdx * intervalMs) / 1000.0;
     if (representedAgeSeconds > actualMaxAgeSeconds + 1e-9) {
-      hasLastPoint = false;
       continue;
     }
 
