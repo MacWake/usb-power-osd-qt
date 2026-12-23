@@ -115,10 +115,12 @@ void BluetoothManager::startScanning()
         qWarning() << "CRITICAL: This Bluetooth adapter DOES NOT support Low Energy (BLE) discovery!";
     }
 
-    qDebug() << "Starting Bluetooth scan (All methods)...";
+    qDebug() << "Starting Bluetooth LE scan...";
     emit discoveryStatusChanged(tr("Scanning for Bluetooth devices..."));
     m_discoveryAgent->setLowEnergyDiscoveryTimeout(10000);
-    m_discoveryAgent->start();
+    // LE only: by default a classic inquiry runs first, which delays finding
+    // the meter by about 15 seconds on macOS.
+    m_discoveryAgent->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
 
     if (!m_scanTimer->isActive()) {
         m_scanTimer->start();
