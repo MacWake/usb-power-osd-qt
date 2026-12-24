@@ -680,6 +680,8 @@ jobs:
         with:
           tag_name: ${{ inputs.tag }}
           name: ${{ inputs.tag }}
+          # Tag the commit the assets were built from, not the default branch
+          target_commitish: ${{ github.sha }}
           prerelease: true
           files: |
             artifacts/**/*.zip
